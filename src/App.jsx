@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const initialDetails = { age: '', height: '', weight: '', goal: '' };
+const analysisStages = [
+  'Image uploaded successfully',
+  'Identifying food and ingredients',
+  'Estimating calories and protein',
+  'Preparing nutrition report',
+];
 
 function App() {
   const [details, setDetails] = useState(initialDetails);
@@ -9,6 +15,14 @@ function App() {
   const [analysis, setAnalysis] = useState(null);
   const [error, setError] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisStage, setAnalysisStage] = useState(-1);
+  const analysisInFlight = useRef(false);
+
+  useEffect(() => {
+    if (!isAnalyzing || analysisStage < 0 || analysisStage >= analysisStages.length - 1) return undefined;
+    const timeout = window.setTimeout(() => setAnalysisStage((stage) => stage + 1), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [isAnalyzing, analysisStage]);
 
   useEffect(() => {
     if (!image) {
@@ -36,9 +50,11 @@ function App() {
 
   async function analyzeMeal(event) {
     event.preventDefault();
-    if (!image || isAnalyzing) return;
+    if (!image || analysisInFlight.current) return;
 
+    analysisInFlight.current = true;
     setIsAnalyzing(true);
+    setAnalysisStage(0);
     setAnalysis(null);
     setError('');
 
@@ -54,7 +70,9 @@ function App() {
     } catch (requestError) {
       setError(requestError.message || 'Unable to analyze this meal. Please try again.');
     } finally {
+      analysisInFlight.current = false;
       setIsAnalyzing(false);
+      setAnalysisStage(-1);
     }
   }
 
@@ -131,7 +149,7 @@ function App() {
                 <span>JPG, PNG or WEBP</span>
               </span>
             )}
-            <input id="meal-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseImage} required />
+            <input id="meal-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseImage} required disabled={isAnalyzing} />
           </label>
           {image && <p className="file-name">Selected: {image.name}</p>}
         </section>
@@ -140,6 +158,27 @@ function App() {
           {isAnalyzing ? 'Analyzing meal...' : 'Analyze Meal'} <span aria-hidden="true">→</span>
         </button>
       </form>
+
+      {isAnalyzing && (
+        <section className="card analysis-loading" role="status" aria-live="polite" aria-labelledby="analysis-loading-heading">
+          <div className="loading-intro">
+            <span className="loading-orbit" aria-hidden="true"><span /></span>
+            <div>
+              <h2 id="analysis-loading-heading">Analyzing your meal</h2>
+              <p>This can take a few moments. We’re looking at the food in your photo.</p>
+            </div>
+          </div>
+          <ol className="analysis-stages">
+            {analysisStages.map((stage, index) => (
+              <li key={stage} className={index < analysisStage ? 'is-complete' : index === analysisStage ? 'is-current' : ''}>
+                <span className="stage-marker" aria-hidden="true">{index < analysisStage ? '✓' : ''}</span>
+                <span>{stage}</span>
+                {index === analysisStage && <span className="stage-state">In progress</span>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {error && <p className="analysis-error" role="alert">{error}</p>}
 
